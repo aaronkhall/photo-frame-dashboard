@@ -345,3 +345,27 @@ The kiosk targets Android 9 (SDK 28); the minimum is still Android 6 (SDK 23). A
 refuses to install targets below 24 (`INSTALL_FAILED_DEPRECATED_SDK_VERSION`), and Android 14
 and later show a "built for an older version of Android" dialog on the first launch for targets
 below 28.
+
+## Backlight that follows the sun
+
+On frames where root can write the panel's backlight (`/sys/class/disp/disp/attr/lcdbl`, the
+sunxi driver on the A33 102K/112K), the kiosk can switch the panel off at night and dim it at
+twilight. Android's own brightness floor is too high for that on these frames (75 of 255).
+
+```sh
+adb shell am start -n com.wesbos.homehq/.MainActivity --ez backlight_schedule true \
+    --ef backlight_lat -27.47 --ef backlight_lon 153.03
+```
+
+| Sun | Backlight |
+| --- | --- |
+| Night, astronomical twilight (below -12°) | Off |
+| Nautical twilight (-12° to -6°) | Dim |
+| Civil twilight, day (above -6°) | On |
+
+Boundaries are computed on the frame and rounded to the nearest 15 minutes. While the panel is
+off or dim, a touch steps it up one level and does not reach the page; it falls back to the
+schedule once the hold time has passed since the last touch.
+
+Optional: `--ei backlight_dim 25` and `--ei backlight_on 204` (0-255), `--ei backlight_hold_sec 600`.
+`--ez backlight_schedule false` stops it and puts the backlight back at the on level.

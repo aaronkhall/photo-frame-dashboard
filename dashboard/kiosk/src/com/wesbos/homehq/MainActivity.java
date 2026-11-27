@@ -67,6 +67,9 @@ import java.util.Map;
  * - Or keep the vendor Home app and open the kiosk after boot (--ez boot false undoes it; Android 10+
  *   also needs: adb shell appops set com.wesbos.homehq SYSTEM_ALERT_WINDOW allow):
  *     adb shell am start -n com.wesbos.homehq/.MainActivity --ez boot true
+ * - Dim and switch off the backlight by the sun, where root can write the panel's backlight
+ *   (see BacklightSchedule):
+ *     adb shell am start -n com.wesbos.homehq/.MainActivity --ez backlight_schedule true  *         --ef backlight_lat -27.47 --ef backlight_lon 153.03
  * - Wi-Fi with a sign-in page (captive portal): when the dashboard can't load on Wi-Fi, the kiosk
  *   checks for one and shows it, so the terms can be accepted; then it returns to the dashboard.
  */
@@ -99,6 +102,7 @@ public class MainActivity extends Activity {
   private WebView web;
   private Button menuButton;
   private Thread bootanimThread;
+  private BacklightSchedule backlight;
   private final Handler handler = new Handler(Looper.getMainLooper());
   // Not cleared in onDestroy, so a navigation rebind that has started always finishes.
   private final Handler rebindHandler = new Handler(Looper.getMainLooper());
@@ -190,6 +194,8 @@ public class MainActivity extends Activity {
     applyHomeFlag(getIntent());
     applyBootanimFlag(getIntent());
     applyBootFlag(getIntent());
+    backlight = new BacklightSchedule(getSharedPreferences(PREFS, MODE_PRIVATE), handler);
+    backlight.applyFlags(getIntent());
     keepNavigationEnabled();
     getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
         | WindowManager.LayoutParams.FLAG_FULLSCREEN);
@@ -374,6 +380,7 @@ public class MainActivity extends Activity {
     applyBootFlag(intent);
     applyMenuButtonFlag(intent);
     applyBootanimFlag(intent);
+    backlight.applyFlags(intent);
     String url = urlFrom(intent);
     if (url != null) {
       closePortal();
@@ -807,6 +814,7 @@ public class MainActivity extends Activity {
   @Override
   protected void onDestroy() {
     unregisterReceiver(networkChange);
+    if (backlight != null) backlight.stop();
     handler.removeCallbacksAndMessages(null);
     if (web != null) web.destroy();
     super.onDestroy();
@@ -919,6 +927,8 @@ public class MainActivity extends Activity {
   /** Watches for the two-finger exit hold; all touches still go to the page (after a stale-touch reset). */
   @Override
   public boolean dispatchTouchEvent(MotionEvent e) {
+    // In the dark a touch only brightens the panel; the page never sees it.
+    if (backlight != null && backlight.consumeTouch(e)) return true;
     switch (e.getActionMasked()) {
       case MotionEvent.ACTION_DOWN:
         // Android sends DOWN only when every earlier finger has lifted. If the page still holds a
